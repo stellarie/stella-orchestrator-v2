@@ -108,4 +108,17 @@ describe("runPipeline", () => {
     expect(res.reviewCycles).toBe(3);
     expect(res.stages).not.toContain("document");
   });
+
+  it("emits stage log events when a logger is provided", async () => {
+    const events: string[] = [];
+    const deps: PipelineDeps = {
+      ...makeDeps([], [{ verdict: "PASS", notes: "" }]),
+      log: (e) => events.push(e),
+    };
+    await runPipeline(deps, { root, instruction: "x", mode: "auto" });
+    expect(events).toContain("pipeline.start");
+    expect(events).toContain("architect");
+    expect(events).toContain("document");
+    expect(events).toContain("pipeline.done");
+  });
 });

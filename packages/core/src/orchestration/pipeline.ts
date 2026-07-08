@@ -5,6 +5,8 @@ import type { ToolContext } from "../tools/types.js";
 import type { WorkerRunner } from "../worker/runner.js";
 import type { Orchestrator, StageContext } from "./orchestrator.js";
 
+export type PipelineLog = (event: string, detail?: string) => void;
+
 export interface PipelineDeps {
   orchestrator: Orchestrator;
   workers: WorkerRunner;
@@ -13,6 +15,8 @@ export interface PipelineDeps {
   roster: Record<string, WorkerDef>;
   blackboard: Blackboard;
   maxReviewCycles?: number;
+  /** Optional progress logger; called at each stage boundary. */
+  log?: PipelineLog;
 }
 
 export interface PipelineResult {
@@ -31,6 +35,7 @@ export async function runPipeline(
   input: { root: string; instruction: string; mode: Mode },
 ): Promise<PipelineResult> {
   const { orchestrator, workers, gates, roster, blackboard } = deps;
+  const log: PipelineLog = deps.log ?? (() => {});
   const maxReviewCycles = deps.maxReviewCycles ?? 3;
   const ctx: StageContext = {
     root: input.root,
@@ -52,8 +57,11 @@ export async function runPipeline(
   const record = async (name: string, content: string): Promise<void> => {
     priorOutputs[name] = content;
     stages.push(name);
+    log(name);
     await blackboard.write(`${name}.md`, content);
   };
+
+  log("pipeline.start", input.instruction);
 
   // 1. research (worker) -> 2-4. reasoning (orchestrator)
   await record("research", await runWorker("researcher", input.instruction));
@@ -71,6 +79,8 @@ export async function runPipeline(
     // 6. deterministic gates — BEFORE the judge
     const gateResults = await gates.run();
     stages.push(`gates-${reviewCycles}`);
+    const gateLine = gateResults.map((g) => `${g.kind}: ${g.passed ? "PASS" : "FAIL"}`).join(", ") || "no gates";
+    log(`gates-${reviewCycles}`, gateLine);
     await blackboard.write(
       `gates-${reviewCycles}.md`,
       gateResults.map((g) => `${g.kind}: ${g.passed ? "PASS" : "FAIL"}`).join("\n"),
@@ -78,6 +88,7 @@ export async function runPipeline(
     // 7. judge (only after gates)
     const j = await orchestrator.judge(ctx, gateResults, priorOutputs);
     stages.push(`review-${reviewCycles}`);
+    log(`review-${reviewCycles}`, j.verdict);
     await blackboard.write(`review-${reviewCycles}.md`, `${j.verdict}\n${j.notes}`);
     if (j.verdict === "PASS") {
       passed = true;
@@ -86,9 +97,11 @@ export async function runPipeline(
   }
 
   if (!passed) {
+    log("pipeline.done", "ESCALATED");
     return { stages, verdict: "ESCALATED", escalated: true, reviewCycles };
   }
   // 8. document (worker)
   await record("document", await runWorker("documenter", input.instruction));
+  log("pipeline.done", "PASS");
   return { stages, verdict: "PASS", escalated: false, reviewCycles };
 }

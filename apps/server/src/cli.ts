@@ -7,6 +7,7 @@ import { DeepSeekClient, DeepSeekOrchestrator, MockLLMClient, runPipeline } from
 import { ModeSchema, type Mode } from "@stella/shared";
 import { buildPrimitives } from "./primitives.js";
 import { loadRootEnv } from "./env.js";
+import { createLogger } from "./log.js";
 
 const DEFAULT_VAULT = join(homedir(), "notes", "wiki", "how-claude-thinks");
 
@@ -18,6 +19,7 @@ export interface MainOptions {
   llm?: LLMClient;
   maxReviewCycles?: number;
   gateRunScript?: (script: string, cwd: string) => Promise<{ ok: boolean; output: string }>;
+  log?: (event: string, detail?: string) => void;
 }
 
 export interface MainResult {
@@ -44,6 +46,7 @@ export async function main(opts: MainOptions): Promise<MainResult> {
       roster: prim.roster,
       blackboard: prim.blackboard,
       maxReviewCycles: opts.maxReviewCycles,
+      log: opts.log,
     },
     { root: opts.root, instruction: opts.instruction, mode: opts.mode },
   );
@@ -77,6 +80,9 @@ if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
     stdout.write('usage: orchestrate --repo <path> --mode <auto|delegated|gated> "<task>"\n');
     exit(1);
   }
-  const res = await main({ root, mode, instruction });
+  const log = createLogger("orchestrate");
+  log("start", `repo=${root} mode=${mode} live=${Boolean(env.DEEPSEEK_API_KEY)}`);
+  const res = await main({ root, mode, instruction, log });
+  log("done", `verdict=${res.verdict}`);
   stdout.write(`\nverdict=${res.verdict} escalated=${res.escalated}\nstages: ${res.stages.join(" -> ")}\n`);
 }
