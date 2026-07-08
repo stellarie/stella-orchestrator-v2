@@ -9,8 +9,8 @@ const FM_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 export function parseFrontmatter(md: string): { data: Record<string, unknown>; body: string } {
   const m = FM_RE.exec(md);
   if (!m) return { data: {}, body: md };
-  const data = (parseYaml(m[1]) ?? {}) as Record<string, unknown>;
-  return { data, body: m[2] };
+  const data = (parseYaml(m[1] ?? "") ?? {}) as Record<string, unknown>;
+  return { data, body: m[2] ?? "" };
 }
 
 function stringifyEntry(fm: MemoryEntryFrontmatter, body: string): string {

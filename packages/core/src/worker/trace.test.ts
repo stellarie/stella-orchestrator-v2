@@ -18,7 +18,7 @@ describe("WorkerTracer", () => {
     t.emit({ t: "iteration", i: 1, content: "hi" });
     const lines = readFileSync(file, "utf8").trim().split("\n");
     expect(lines).toHaveLength(2);
-    expect(JSON.parse(lines[0])).toMatchObject({ t: "run_start", role: "coder" });
+    expect(JSON.parse(lines[0]!)).toMatchObject({ t: "run_start", role: "coder" });
     expect(t.path).toBe(file);
   });
 
