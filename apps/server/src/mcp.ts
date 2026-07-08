@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { MemoryEntryFrontmatterSchema } from "@stella/shared";
 import { pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -131,6 +132,103 @@ export function createMcpServer(initialRoot: string, vaultDir: string): McpServe
           },
         ],
       };
+    },
+  );
+
+  // ── Memory curation (orchestrator-side: the "promote" half of hybrid memory) ──
+  const mem = () => state.primitives().memory;
+  const scopeArg = z.enum(["global", "project"]);
+
+  server.registerTool(
+    "memory_list",
+    { description: "List durable memory entries (both scopes, or one).", inputSchema: { scope: scopeArg.optional() } },
+    async ({ scope }) => {
+      log("memory_list", scope);
+      const text = scope ? await mem().store(scope).compileIndex() : await mem().compileIndex();
+      return { content: [{ type: "text" as const, text: text || "(empty)" }] };
+    },
+  );
+
+  server.registerTool(
+    "memory_read",
+    { description: "Read a durable memory entry.", inputSchema: { scope: scopeArg, name: z.string() } },
+    async ({ scope, name }) => {
+      log("memory_read", `${scope}:${name}`);
+      return { content: [{ type: "text" as const, text: await mem().store(scope).readEntry(name) }] };
+    },
+  );
+
+  server.registerTool(
+    "memory_candidates",
+    { description: "List proposed (not yet promoted) memory candidates for a scope.", inputSchema: { scope: scopeArg } },
+    async ({ scope }) => {
+      log("memory_candidates", scope);
+      const cs = await mem().store(scope).listCandidates();
+      const text = cs.map((c) => `${c.id} · ${c.title} · by ${c.proposedBy} (${c.run})`).join("\n") || "(none)";
+      return { content: [{ type: "text" as const, text }] };
+    },
+  );
+
+  server.registerTool(
+    "memory_promote",
+    {
+      description:
+        "Promote a proposed candidate into durable memory (curated). Provide the final name + description; type/confidence/body optional (body defaults to the candidate's).",
+      inputSchema: {
+        scope: scopeArg,
+        id: z.string(),
+        name: z.string(),
+        description: z.string(),
+        type: z.string().optional(),
+        confidence: z.string().optional(),
+        body: z.string().optional(),
+      },
+    },
+    async ({ scope, id, name, description, type, confidence, body }) => {
+      log("memory_promote", `${scope}:${id}->${name}`);
+      await mem().store(scope).promote(id, { name, description, type, confidence, body });
+      return { content: [{ type: "text" as const, text: `promoted ${id} -> ${name} (${scope})` }] };
+    },
+  );
+
+  server.registerTool(
+    "memory_write",
+    {
+      description: "Write a durable memory entry directly (curated). Frontmatter is schema-validated.",
+      inputSchema: {
+        scope: scopeArg,
+        name: z.string(),
+        description: z.string(),
+        body: z.string(),
+        type: z.string().optional(),
+        confidence: z.string().optional(),
+      },
+    },
+    async ({ scope, name, description, body, type, confidence }) => {
+      log("memory_write", `${scope}:${name}`);
+      const now = new Date().toISOString();
+      const fm = MemoryEntryFrontmatterSchema.parse({
+        name,
+        description,
+        scope,
+        type,
+        confidence,
+        source_run: "orchestrator",
+        created: now,
+        updated: now,
+      });
+      await mem().store(scope).writeEntry(fm, body);
+      return { content: [{ type: "text" as const, text: `wrote ${scope}:${name}` }] };
+    },
+  );
+
+  server.registerTool(
+    "memory_forget",
+    { description: "Delete a durable memory entry.", inputSchema: { scope: scopeArg, name: z.string() } },
+    async ({ scope, name }) => {
+      log("memory_forget", `${scope}:${name}`);
+      await mem().store(scope).forget(name);
+      return { content: [{ type: "text" as const, text: `forgot ${scope}:${name}` }] };
     },
   );
 
