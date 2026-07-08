@@ -1,8 +1,10 @@
 import type { ToolResult } from "@stella/shared";
+import type { Blackboard } from "../blackboard/store.js";
 
-/** Runtime context handed to every tool. Extended with `blackboard` in the blackboard task. */
+/** Runtime context handed to every tool. */
 export interface ToolContext {
   root: string;
+  blackboard?: Blackboard;
 }
 
 export interface Tool {
