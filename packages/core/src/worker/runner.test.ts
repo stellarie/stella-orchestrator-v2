@@ -130,3 +130,55 @@ describe("WorkerRunner output fallback + metadata", () => {
     expect(events.some((e) => e.t === "iteration")).toBe(true);
   });
 });
+
+describe("WorkerRunner output contract enforcement", () => {
+  const PLAN_TURN = { content: "## Plan\n1. Write src/a.ts.", toolCalls: [{ id: "1", name: "fs", arguments: { op: "write", path: "src/a.ts", content: "x" } }] };
+  const CONFORMANT = {
+    content: [
+      "## Output",
+      "### Files Changed",
+      "- src/a.ts — does the thing",
+      "### Notes",
+      "none",
+      "",
+      "## Completion Checklist",
+      "- [x] wrote src/a.ts — proof: src/a.ts",
+    ].join("\n"),
+    toolCalls: [],
+  };
+
+  it("passes a conformant worker (valid, not corrected)", async () => {
+    const llm = new MockLLMClient([PLAN_TURN, CONFORMANT]);
+    const registry = new ToolRegistry().register(fsTool);
+    const res = await new WorkerRunner({ llm, registry, vaultDir, enforceContract: true }).run(coder, "go", { root });
+    expect(res.valid).toBe(true);
+    expect(res.corrected).toBe(false);
+    expect(res.validationErrors).toEqual([]);
+  });
+
+  it("retries once with the errors fed back, then passes (valid, corrected)", async () => {
+    const llm = new MockLLMClient([PLAN_TURN, { content: "done", toolCalls: [] }, CONFORMANT]);
+    const registry = new ToolRegistry().register(fsTool);
+    const res = await new WorkerRunner({ llm, registry, vaultDir, enforceContract: true }).run(coder, "go", { root });
+    expect(res.valid).toBe(true);
+    expect(res.corrected).toBe(true);
+    expect(llm.calls.some((c) => c.messages.some((m) => m.role === "user" && /rejected by the output-contract/i.test(m.content)))).toBe(true);
+  });
+
+  it("fails after the single retry when still non-conformant (valid:false, corrected)", async () => {
+    const llm = new MockLLMClient([PLAN_TURN, { content: "done", toolCalls: [] }, { content: "still bad", toolCalls: [] }]);
+    const registry = new ToolRegistry().register(fsTool);
+    const res = await new WorkerRunner({ llm, registry, vaultDir, enforceContract: true }).run(coder, "go", { root });
+    expect(res.valid).toBe(false);
+    expect(res.corrected).toBe(true);
+    expect(res.output).toMatch(/INVALID/);
+  });
+
+  it("does not enforce when enforceContract is off (valid:true vacuously)", async () => {
+    const llm = new MockLLMClient([{ content: "whatever", toolCalls: [] }]);
+    const registry = new ToolRegistry().register(fsTool);
+    const res = await new WorkerRunner({ llm, registry, vaultDir }).run(coder, "go", { root });
+    expect(res.valid).toBe(true);
+    expect(res.output).toBe("whatever");
+  });
+});
