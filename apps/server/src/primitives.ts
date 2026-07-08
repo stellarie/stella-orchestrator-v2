@@ -28,6 +28,8 @@ export interface BuildPrimitivesOptions {
   vaultDir: string;
   /** Injectable LLM; defaults to DeepSeek (with key) or an offline MOCK (without). */
   llm?: LLMClient;
+  /** Injectable gate executor for tests (defaults to running the repo's own scripts). */
+  gateRunScript?: (script: string, cwd: string) => Promise<{ ok: boolean; output: string }>;
 }
 
 function makeDefaultLLM(): LLMClient {
@@ -71,7 +73,7 @@ export function buildPrimitives(root: string, opts: BuildPrimitivesOptions): Pri
     .register(blackboardTool)
     .register(webTool);
   const workers = new WorkerRunner({ llm, registry, vaultDir: opts.vaultDir });
-  const gates = new GateRunner(root);
+  const gates = new GateRunner(root, opts.gateRunScript ? { runScript: opts.gateRunScript } : {});
   const roster = defaultRoster();
 
   const runWorker = async (role: string, instruction: string): Promise<string> => {
