@@ -65,7 +65,9 @@ TARGET REPO  (work + .blackboard/ live here)
 
 ---
 
-## 3. Monorepo layout (pnpm + turbo)
+## 3. Monorepo layout (pnpm workspaces + root tsc)
+
+> **As-built note:** Turbo was dropped during Plan 1 — it can't locate the corepack-managed pnpm binary. `typecheck` runs via a single root `tsc`. See the plan's "As-built deviations" for the full list.
 
 ```
 stella-orchestrator-v2/
@@ -83,7 +85,7 @@ stella-orchestrator-v2/
 ├─ sample-target/ tiny repo used by integration tests
 ├─ docs/superpowers/specs/  this spec
 ├─ .env           DEEPSEEK_API_KEY, GIT identity, model knobs, mode defaults, STORAGE_DRIVER
-└─ package.json / turbo.json / tsconfig.base.json
+└─ package.json / tsconfig.base.json / tsconfig.json (root, for typecheck)
 ```
 
 - **Tooling:** TypeScript (strict; no `any` in public contracts — legacy lesson), `pnpm` via `corepack`, `tsx` for run, `vitest` for tests.

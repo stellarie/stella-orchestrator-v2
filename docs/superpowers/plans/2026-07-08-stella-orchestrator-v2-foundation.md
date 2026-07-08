@@ -900,3 +900,18 @@ git commit -m "chore(thinking): vendor how-claude-thinks pages from vault"
 
 - **Plan 2 — Core engine:** `DeepSeekClient` + deterministic MOCK; `ToolRegistry` (fs/shell/git/web/blackboard, path-jailed); `Blackboard` store; `GateRunner` (detect + ordered run); `WorkerRunner` (tool-call loop consuming `buildWorkerSystemPrompt`); `StateStore` (FileStorage) + loop-detection/escalation. Deliverable: run one worker end-to-end on MOCK through tools+gates+blackboard.
 - **Plan 3 — Server & drivers:** MCP server exposing primitives (stdio); `SKILL.md` Claude-Code driver (pipeline, modes, design-council, gates-before-judge, escalation); `deepseek-v4-pro` CLI driver over the same core; `sample-target/` + full MOCK integration test; live smoke on a real task.
+
+---
+
+## As-built deviations (Plan 1 — foundation, executed 2026-07-08)
+
+Recorded so the plan matches reality (commit history has the detail):
+
+- **Toolchain verified on this box:** Node 24, pnpm 11.10.0 (the plan guessed `pnpm@9.12.0`), TypeScript 5.9, vitest 2.1.9, `@types/node` 24. `package.json` carries the real versions.
+- **Turbo dropped.** Turbo 2 can't locate the corepack-managed pnpm binary (`cannot find binary path`), so `turbo run typecheck` fails. Replaced with a single root `tsc --noEmit` over `packages/*/src` (root `tsconfig.json`); `turbo.json` and the `turbo` devDep removed. Supersedes spec §3's "pnpm + turbo". Revisit only if build caching is needed AND pnpm is on PATH.
+- **esbuild build-approval.** pnpm 11 blocks dependency build scripts by default; `pnpm-workspace.yaml` approves esbuild (`allowBuilds: { esbuild: true }` + `onlyBuiltDependencies: [esbuild]`) or vitest/tsx can't run.
+- **Cross-platform fixes to the plan's code:** tests resolve fixtures via `fileURLToPath(new URL("./fixtures", import.meta.url))` not `import.meta.dirname`; `sync.ts`'s CLI guard uses `pathToFileURL(argv[1])` not string interpolation (the plan's version silently no-ops on Windows).
+- **`.gitattributes`** (`* text=auto eol=lf`) added to stop CRLF churn.
+- **Per-package `typescript` devDeps dropped** — the root provides it.
+
+**As-built verification:** 16 tests pass (6 files); root `tsc --noEmit` clean; real-vault injection smoke = 126,662-char worker prompt, preamble-first, zero leftover wikilinks.
