@@ -26,6 +26,8 @@ export type { GateRunnerOptions } from "./gates/runner.js";
 // Worker
 export { WorkerRunner } from "./worker/runner.js";
 export type { WorkerRunResult, WorkerRunnerDeps } from "./worker/runner.js";
+export { WorkerTracer } from "./worker/trace.js";
+export type { TraceEvent } from "./worker/trace.js";
 
 // State
 export { StateStore } from "./state/store.js";
