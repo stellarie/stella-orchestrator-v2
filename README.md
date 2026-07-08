@@ -47,6 +47,7 @@ DEEPSEEK_MODEL=deepseek-v4-pro
 ORCH_REPO=/abs/path/to/target    # default target repo (else pass --repo / call set_repo)
 ORCH_MODE=delegated              # auto | delegated | gated
 ORCH_LOG=                        # set to "silent" to mute stderr logs
+ORCH_LOG_FILE=                   # also append logs to a file (tail the live run from another process/session)
 ```
 
 ---
@@ -105,6 +106,7 @@ call `set_repo(<your project dir>)` first, so you never have to set `ORCH_REPO` 
 - Ask Claude to call the **`health`** tool → `{ ok, root, model, live, roles }`.
 - Watch **stderr** for `[mcp] server.ready` and per-tool-call lines (`[mcp] run_worker: coder`, …).
 - `ORCH_LOG=silent` mutes all logging. (All logs go to stderr — stdout is the MCP JSON-RPC channel.)
+- Set **`ORCH_LOG_FILE=<path>`** to *also* append every line to a file — so a separate process (e.g. a second Claude session) can `tail` the live run without touching the MCP stdio channel.
 
 ---
 
