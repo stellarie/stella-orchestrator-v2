@@ -26,3 +26,22 @@ describe("buildWorkerSystemPrompt", () => {
     expect(prompt).toContain("namespace-scope-lock");
   });
 });
+
+describe("buildWorkerSystemPrompt memory injection", () => {
+  it("renders a Memory section when memoryIndex is provided", () => {
+    const out = buildWorkerSystemPrompt({
+      role: "researcher",
+      rolePrompt: "do research",
+      vaultDir,
+      memoryIndex: "### Global memory\n- [[a-fact]] — hook A",
+    });
+    expect(out).toContain("## Memory");
+    expect(out).toContain("a-fact");
+    expect(out).toContain("hook A");
+  });
+
+  it("omits the Memory section when no index is given", () => {
+    const out = buildWorkerSystemPrompt({ role: "researcher", rolePrompt: "do research", vaultDir });
+    expect(out).not.toContain("## Memory");
+  });
+});
