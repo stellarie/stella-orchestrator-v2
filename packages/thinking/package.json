@@ -1,0 +1,13 @@
+{
+  "name": "@stella/thinking",
+  "version": "0.0.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "sync:thinking": "tsx src/sync.ts"
+  },
+  "dependencies": { "@stella/shared": "workspace:*" }
+}
