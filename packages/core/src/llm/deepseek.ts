@@ -80,7 +80,7 @@ export class DeepSeekClient implements LLMClient {
       messages,
       reasoning_effort: this.reasoningEffort,
     };
-    if (this.thinking) body.thinking = true;
+    if (this.thinking) body.thinking = { type: "enabled" };
     if (req.tools && req.tools.length > 0) {
       body.tools = req.tools.map((t) => ({
         type: "function",

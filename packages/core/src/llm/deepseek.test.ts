@@ -41,10 +41,15 @@ describe("DeepSeekClient", () => {
       model: string;
       messages: Array<{ role: string; content: string }>;
       tools: Array<{ function: { name: string } }>;
+      thinking: { type: string };
+      reasoning_effort: string;
     };
     expect(body.model).toBe("deepseek-v4-pro");
     expect(body.messages[0]).toEqual({ role: "system", content: "sys" });
     expect(body.tools[0]?.function.name).toBe("fs");
+    // regression: `thinking` must be the ThinkingOptions struct, not a boolean (DeepSeek API 400)
+    expect(body.thinking).toEqual({ type: "enabled" });
+    expect(body.reasoning_effort).toBe("high");
 
     expect(res.content).toBe("hi");
     expect(res.reasoning).toBe("because");
