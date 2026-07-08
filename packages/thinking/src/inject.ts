@@ -1,6 +1,7 @@
 import type { Role } from "@stella/shared";
+import { ROLE_OUTPUT_SECTIONS } from "@stella/shared";
 import { compileThinking } from "./compile.js";
-import { PREAMBLE, ROLE_EMPHASIS } from "./constants.js";
+import { PREAMBLE, ROLE_EMPHASIS, OUTPUT_CONTRACT } from "./constants.js";
 
 export interface BuildPromptOptions {
   role: Role;
@@ -8,6 +9,7 @@ export interface BuildPromptOptions {
   vaultDir: string;
   skills?: string[];
   memoryIndex?: string;
+  contract?: boolean;
 }
 
 export function buildWorkerSystemPrompt(opts: BuildPromptOptions): string {
@@ -20,6 +22,9 @@ export function buildWorkerSystemPrompt(opts: BuildPromptOptions): string {
   const memory = opts.memoryIndex?.trim()
     ? `## Memory (accumulated knowledge — read full entries with the \`memory\` tool; propose new ones with memory/propose)\n${opts.memoryIndex.trim()}`
     : "";
+  const contract = opts.contract
+    ? `${OUTPUT_CONTRACT}\n\nYour \`## Output\` must contain these sections:\n${ROLE_OUTPUT_SECTIONS[opts.role].map((s) => `### ${s}`).join("\n")}`
+    : "";
   return [
     PREAMBLE,
     emphasis,
@@ -28,6 +33,7 @@ export function buildWorkerSystemPrompt(opts: BuildPromptOptions): string {
     "---",
     memory,
     `## Your role\n${opts.rolePrompt}${skills}`,
+    contract,
   ]
     .filter(Boolean)
     .join("\n\n");

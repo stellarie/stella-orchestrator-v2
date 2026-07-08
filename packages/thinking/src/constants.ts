@@ -35,3 +35,17 @@ export const ROLE_EMPHASIS: Record<string, string> = {
   "test-writer": "Emphasis: Verification-and-Doneness, Failure-Modes — a test that can't fail proves nothing.",
   documenter: "Emphasis: Non-Dev-Problems (writing) — the reader is the acceptance test.",
 };
+
+export const OUTPUT_CONTRACT = `## OUTPUT CONTRACT (mandatory — non-conforming output is rejected as INVALID)
+Announce your plan in your FIRST message, then deliver a final message containing ALL of:
+
+## Plan
+A numbered list of what you will do — stated up front, before you act.
+
+## Output
+The role-specific sections listed below.
+
+## Completion Checklist
+- [x] <what you did> — proof: <concrete evidence: exact file paths you wrote, blackboard artifacts, or command results>
+
+Rules: announce ## Plan in your FIRST message; every checklist item MUST be checked [x] and MUST carry a real \`proof:\`; when proof references a file you wrote, name its exact path — a path you did not actually write will be rejected.`;

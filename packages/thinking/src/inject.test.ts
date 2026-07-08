@@ -45,3 +45,17 @@ describe("buildWorkerSystemPrompt memory injection", () => {
     expect(out).not.toContain("## Memory");
   });
 });
+
+describe("buildWorkerSystemPrompt output contract", () => {
+  it("injects the contract + role sections when contract:true", () => {
+    const out = buildWorkerSystemPrompt({ role: "coder", rolePrompt: "impl", vaultDir, contract: true });
+    expect(out).toContain("## Plan");
+    expect(out).toContain("## Completion Checklist");
+    expect(out).toContain("### Files Changed");
+    expect(out).toContain("### Notes");
+  });
+  it("omits the contract when contract is absent", () => {
+    const out = buildWorkerSystemPrompt({ role: "coder", rolePrompt: "impl", vaultDir });
+    expect(out).not.toContain("## Completion Checklist");
+  });
+});
