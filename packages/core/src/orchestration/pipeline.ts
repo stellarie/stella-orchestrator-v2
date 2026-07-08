@@ -62,6 +62,8 @@ export async function runPipeline(
   };
 
   log("pipeline.start", input.instruction);
+  // Eager: create the blackboard immediately so it exists from t=0 (visibility during the first worker).
+  await blackboard.write("task.md", input.instruction);
 
   // 1. research (worker) -> 2-4. reasoning (orchestrator)
   await record("research", await runWorker("researcher", input.instruction));

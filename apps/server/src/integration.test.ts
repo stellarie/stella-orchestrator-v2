@@ -19,6 +19,7 @@ afterEach(() => {
 });
 
 const ARTIFACTS = [
+  "task.md",
   "research.md",
   "architect.md",
   "plan.md",
