@@ -77,3 +77,56 @@ describe("WorkerRunner", () => {
     expect(events.some((e) => e.startsWith("tool:coder:fs"))).toBe(true);
   });
 });
+
+describe("WorkerRunner output fallback + metadata", () => {
+  it("synthesizes a summary when the final turn is empty after tool calls (the bug)", async () => {
+    const llm = new MockLLMClient([
+      { content: "", toolCalls: [{ id: "1", name: "fs", arguments: { op: "write", path: "a.ts", content: "x" } }] },
+      { content: "", toolCalls: [] },
+    ]);
+    const registry = new ToolRegistry().register(fsTool);
+    const res = await new WorkerRunner({ llm, registry, vaultDir }).run(coder, "go", { root });
+    expect(res.output).not.toBe("");
+    expect(res.output).toMatch(/fs×1/);
+    expect(res.output).toMatch(/a\.ts/);
+    expect(res.toolCounts).toEqual({ fs: 1 });
+    expect(res.filesTouched).toContain("a.ts");
+  });
+
+  it("falls back to the last non-empty content", async () => {
+    const llm = new MockLLMClient([
+      { content: "did the work", toolCalls: [{ id: "1", name: "fs", arguments: { op: "list", path: "." } }] },
+      { content: "", toolCalls: [] },
+    ]);
+    const registry = new ToolRegistry().register(fsTool);
+    const res = await new WorkerRunner({ llm, registry, vaultDir }).run(coder, "go", { root });
+    expect(res.output).toBe("did the work");
+  });
+
+  it("returns an explicit escalation message instead of empty on maxIterations", async () => {
+    const llm = new MockLLMClient([
+      { content: "", toolCalls: [{ id: "1", name: "fs", arguments: { op: "list", path: "." } }] },
+    ]);
+    const registry = new ToolRegistry().register(fsTool);
+    const res = await new WorkerRunner({ llm, registry, vaultDir, maxIterations: 1 }).run(coder, "go", { root });
+    expect(res.escalated).toBe(true);
+    expect(res.output).toMatch(/escalated/);
+  });
+
+  it("captures reasoning into the tracer", async () => {
+    const llm = new MockLLMClient([{ content: "done", reasoning: "my chain of thought", toolCalls: [] }]);
+    const registry = new ToolRegistry().register(fsTool);
+    const events: Array<Record<string, unknown>> = [];
+    const tracer = {
+      emit: (ev: Record<string, unknown>) => events.push(ev),
+      appendThinking: (t: string) => events.push({ t: "thinking", text: t }),
+      get path() {
+        return "trace.jsonl";
+      },
+    };
+    const res = await new WorkerRunner({ llm, registry, vaultDir }).run(coder, "go", { root }, { tracer: tracer as never });
+    expect(res.tracePath).toBe("trace.jsonl");
+    expect(events.some((e) => e.t === "thinking" && String(e.text).includes("my chain of thought"))).toBe(true);
+    expect(events.some((e) => e.t === "iteration")).toBe(true);
+  });
+});
