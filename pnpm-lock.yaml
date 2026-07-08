@@ -35,6 +35,9 @@ importers:
       '@stella/thinking':
         specifier: workspace:*
         version: link:../../packages/thinking
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
 
   packages/core:
     dependencies:

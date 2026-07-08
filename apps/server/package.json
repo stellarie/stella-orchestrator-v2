@@ -11,6 +11,7 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@stella/core": "workspace:*",
     "@stella/shared": "workspace:*",
-    "@stella/thinking": "workspace:*"
+    "@stella/thinking": "workspace:*",
+    "zod": "^3.25.76"
   }
 }
