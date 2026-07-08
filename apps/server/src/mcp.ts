@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { argv, env, cwd } from "node:process";
 import { buildPrimitives } from "./primitives.js";
+import { loadRootEnv } from "./env.js";
 
 const DEFAULT_VAULT = join(homedir(), "notes", "wiki", "how-claude-thinks");
 
@@ -83,6 +84,7 @@ export function createMcpServer(root: string, vaultDir: string): McpServer {
 // stdio entrypoint: launched by an MCP client (e.g. Claude Code).
 const entry = argv[1];
 if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
+  loadRootEnv();
   const root = env.ORCH_REPO ?? cwd();
   const vaultDir = env.THINKING_VAULT ?? DEFAULT_VAULT;
   const server = createMcpServer(root, vaultDir);

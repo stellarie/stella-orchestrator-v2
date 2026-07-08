@@ -6,6 +6,7 @@ import type { LLMClient } from "@stella/core";
 import { DeepSeekClient, DeepSeekOrchestrator, MockLLMClient, runPipeline } from "@stella/core";
 import { ModeSchema, type Mode } from "@stella/shared";
 import { buildPrimitives } from "./primitives.js";
+import { loadRootEnv } from "./env.js";
 
 const DEFAULT_VAULT = join(homedir(), "notes", "wiki", "how-claude-thinks");
 
@@ -55,7 +56,7 @@ function toMode(s: string | undefined, fallback: Mode): Mode {
 }
 
 function parseArgs(args: string[]): { root: string; mode: Mode; instruction: string } {
-  let root = cwd();
+  let root = env.ORCH_REPO ?? cwd();
   let mode: Mode = toMode(env.ORCH_MODE, "delegated");
   const rest: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -70,6 +71,7 @@ function parseArgs(args: string[]): { root: string; mode: Mode; instruction: str
 // CLI entrypoint (autonomous deepseek-v4-pro driver)
 const entry = argv[1];
 if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
+  loadRootEnv();
   const { root, mode, instruction } = parseArgs(argv.slice(2));
   if (!instruction) {
     stdout.write('usage: orchestrate --repo <path> --mode <auto|delegated|gated> "<task>"\n');
