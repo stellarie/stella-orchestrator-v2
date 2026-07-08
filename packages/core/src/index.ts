@@ -14,6 +14,10 @@ export { ToolRegistry } from "./tools/registry.js";
 // Blackboard
 export { Blackboard } from "./blackboard/store.js";
 
+// Memory
+export { MemoryStore, Memory, parseFrontmatter } from "./memory/store.js";
+export type { CandidateMeta, EntrySummary, PromoteEntry, CandidateInput } from "./memory/store.js";
+
 // Gates
 export { GateRunner } from "./gates/runner.js";
 export type { GateRunnerOptions } from "./gates/runner.js";
