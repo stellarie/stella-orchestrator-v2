@@ -115,7 +115,7 @@ export function buildPrimitives(root: string, opts: BuildPrimitivesOptions): Pri
     .register(blackboardTool)
     .register(webTool)
     .register(memoryTool);
-  const workers = new WorkerRunner({ llm, registry, vaultDir: opts.vaultDir, log: opts.log });
+  const workers = new WorkerRunner({ llm, registry, vaultDir: opts.vaultDir, log: opts.log, enforceContract: true });
   const gates = new GateRunner(root, opts.gateRunScript ? { runScript: opts.gateRunScript } : {});
   const roster = defaultRoster();
 
@@ -127,7 +127,8 @@ export function buildPrimitives(root: string, opts: BuildPrimitivesOptions): Pri
     await ensureStellaGitignored(root);
     const res = await workers.run(def, instruction, { root, blackboard, memory, role, runId }, { tracer });
     const toolStr = Object.entries(res.toolCounts).map(([k, v]) => `${k}×${v}`).join(" ") || "none";
-    const footer = `\n\n--- ${role} · ${res.iterations} iters · ${res.toolCalls.length} tools (${toolStr})${res.escalated ? " · ESCALATED" : ""} · trace: ${res.tracePath ?? "n/a"}`;
+    const invalid = res.valid ? "" : ` · ⛔ INVALID(contract): ${res.validationErrors[0] ?? "non-conformant"}`;
+    const footer = `\n\n--- ${role} · ${res.iterations} iters · ${res.toolCalls.length} tools (${toolStr})${res.escalated ? " · ESCALATED" : ""}${invalid} · trace: ${res.tracePath ?? "n/a"}`;
     return res.output + footer;
   };
 

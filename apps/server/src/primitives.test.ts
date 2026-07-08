@@ -63,4 +63,15 @@ describe("buildPrimitives", () => {
     const prim = buildPrimitives(root, opts(new MockLLMClient([])));
     expect(prim.memory).toBeDefined();
   });
+
+  it("flags a non-conformant worker as INVALID in the footer", async () => {
+    const llm = new MockLLMClient([
+      { content: "no plan here", toolCalls: [{ id: "1", name: "blackboard", arguments: { op: "write", path: "x.md", content: "y" } }] },
+      { content: "just done, no contract sections", toolCalls: [] },
+      { content: "still nothing", toolCalls: [] },
+    ]);
+    const prim = buildPrimitives(root, opts(llm));
+    const out = await prim.runWorker("documenter", "doc it");
+    expect(out).toMatch(/INVALID\(contract\)/);
+  });
 });
