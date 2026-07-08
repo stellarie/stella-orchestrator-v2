@@ -21,6 +21,18 @@ importers:
         specifier: ^2
         version: 2.1.9(@types/node@24.13.2)
 
+  packages/core:
+    dependencies:
+      '@stella/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@stella/thinking':
+        specifier: workspace:*
+        version: link:../thinking
+      zod:
+        specifier: ^3.23
+        version: 3.25.76
+
   packages/shared:
     dependencies:
       zod:
