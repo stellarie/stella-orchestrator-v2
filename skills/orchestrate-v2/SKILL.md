@@ -1,6 +1,6 @@
 ---
-name: stella-orchestrator-v2
-description: Drive the stella-orchestrator-v2 MCP server as the reasoning orchestrator — run a multi-agent SDLC pipeline (research → architect → plan → test-strategy → implement → gates → review → document) over DeepSeek workers, with deterministic gates before any judgment. Use when the user asks to orchestrate a development task through stella-orchestrator-v2 in Claude-Code (primary) mode.
+name: orchestrate-v2
+description: Drive the orchestrate-v2 (stella-orchestrator-v2) MCP server as the reasoning orchestrator — run a multi-agent SDLC pipeline (research → architect → plan → test-strategy → implement → gates → review → document) over DeepSeek workers, with deterministic gates before any judgment. Use when the user asks to orchestrate a development task in Claude-Code (primary) mode.
 ---
 
 # stella-orchestrator-v2 — Claude Code driver
