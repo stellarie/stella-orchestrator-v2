@@ -36,6 +36,11 @@ export type { WebToolOptions, SearchImpl } from "./tools/web-tool.js";
 
 // Orchestration
 export type { Orchestrator, StageContext, ReasonStage, JudgeVerdict } from "./orchestration/orchestrator.js";
-export { runPipeline } from "./orchestration/pipeline.js";
+export {
+  runPipeline,
+  composeCoderInstruction,
+  composeTestWriterInstruction,
+  composeDocumentInstruction,
+} from "./orchestration/pipeline.js";
 export type { PipelineDeps, PipelineResult, PipelineLog } from "./orchestration/pipeline.js";
 export { DeepSeekOrchestrator } from "./orchestration/deepseek-orchestrator.js";

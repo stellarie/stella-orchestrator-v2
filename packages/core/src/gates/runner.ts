@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
@@ -16,10 +17,26 @@ export interface GateRunnerOptions {
 
 /** Runs deterministic, machine-checkable gates against a target repo, before any subjective review. */
 export class GateRunner {
+  private depsReady = false;
+
   constructor(
     private readonly root: string,
     private readonly opts: GateRunnerOptions = {},
   ) {}
+
+  /** Install the target repo's deps once, before gates — so workers don't each self-install. */
+  private async ensureDeps(): Promise<void> {
+    if (this.depsReady) return;
+    this.depsReady = true;
+    if (this.opts.runScript) return; // injected executor (tests) — skip real install
+    if (existsSync(join(this.root, "package.json")) && !existsSync(join(this.root, "node_modules"))) {
+      try {
+        await pExec("npm install", { cwd: this.root, timeout: 300_000, maxBuffer: 10 * 1024 * 1024 });
+      } catch {
+        // ignore — the gates will report the resulting failures
+      }
+    }
+  }
 
   private async scripts(): Promise<Record<string, string>> {
     try {
@@ -40,6 +57,7 @@ export class GateRunner {
 
   /** Run the requested gates (default: all detected) in canonical order. */
   async run(kinds?: GateKind[]): Promise<GateResult[]> {
+    await this.ensureDeps();
     const available = await this.detect();
     const toRun = ORDER.filter((k) => available.includes(k) && (kinds ? kinds.includes(k) : true));
     const results: GateResult[] = [];

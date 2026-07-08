@@ -10,7 +10,7 @@ import { blackboardTool } from "../tools/blackboard-tool.js";
 import { WorkerRunner } from "../worker/runner.js";
 import { GateRunner } from "../gates/runner.js";
 import { Blackboard } from "../blackboard/store.js";
-import { runPipeline, type PipelineDeps } from "./pipeline.js";
+import { runPipeline, composeCoderInstruction, type PipelineDeps } from "./pipeline.js";
 import type { JudgeVerdict, Orchestrator } from "./orchestrator.js";
 
 const vaultDir = fileURLToPath(new URL("../../../thinking/src/fixtures", import.meta.url));
@@ -120,5 +120,23 @@ describe("runPipeline", () => {
     expect(events).toContain("architect");
     expect(events).toContain("document");
     expect(events).toContain("pipeline.done");
+  });
+});
+
+describe("composeCoderInstruction", () => {
+  const prior = { architect: "ARCH", plan: "PLAN", "test-strategy": "TESTS" };
+
+  it("includes design context and no rework note on cycle 1", () => {
+    const c1 = composeCoderInstruction("build X", prior, 1, "", "");
+    expect(c1).toContain("Task: build X");
+    expect(c1).toContain("PLAN");
+    expect(c1).not.toContain("REWORK");
+  });
+
+  it("adds the specific gate failures + do-not-rebuild guidance on rework cycles", () => {
+    const c2 = composeCoderInstruction("build X", prior, 2, "typecheck:\nerror TS2304", "reviewer notes here");
+    expect(c2).toContain("REWORK cycle 2");
+    expect(c2).toContain("error TS2304");
+    expect(c2).toContain("do NOT rebuild");
   });
 });

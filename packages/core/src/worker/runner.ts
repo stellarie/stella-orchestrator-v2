@@ -16,12 +16,14 @@ export interface WorkerRunnerDeps {
   registry: ToolRegistry;
   vaultDir: string;
   maxIterations?: number;
+  /** Optional logger; called for each tool call so a worker's loop isn't opaque. */
+  log?: (event: string, detail?: string) => void;
 }
 
 /**
  * Runs one DeepSeek worker: injects the how-claude-thinks framework as the system
  * prompt, then loops chat -> dispatch tool calls -> feed results, until the model
- * stops calling tools or the iteration cap is hit (which escalates).
+ * stops calling tools or the iteration cap is hit (which escalates). Logs each tool call.
  */
 export class WorkerRunner {
   constructor(private readonly deps: WorkerRunnerDeps) {}
@@ -37,6 +39,7 @@ export class WorkerRunner {
     const messages: ChatMessage[] = [{ role: "user", content: instruction }];
     const maxIterations = this.deps.maxIterations ?? 25;
     const allToolCalls: LLMToolCall[] = [];
+    const log = this.deps.log ?? (() => {});
 
     for (let i = 1; i <= maxIterations; i++) {
       const res = await this.deps.llm.chat({ system, messages, tools });
@@ -46,6 +49,7 @@ export class WorkerRunner {
       messages.push({ role: "assistant", content: res.content, toolCalls: res.toolCalls });
       for (const call of res.toolCalls) {
         allToolCalls.push(call);
+        log("tool", `${worker.role}:${call.name}`);
         const result = await this.deps.registry.dispatch(call.name, call.arguments, ctx);
         messages.push({
           role: "tool",

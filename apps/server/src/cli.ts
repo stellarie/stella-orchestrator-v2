@@ -36,7 +36,7 @@ export async function main(opts: MainOptions): Promise<MainResult> {
     (env.DEEPSEEK_API_KEY
       ? new DeepSeekClient({ apiKey: env.DEEPSEEK_API_KEY, model: env.DEEPSEEK_MODEL })
       : new MockLLMClient([]));
-  const prim = buildPrimitives(opts.root, { vaultDir, llm, gateRunScript: opts.gateRunScript });
+  const prim = buildPrimitives(opts.root, { vaultDir, llm, gateRunScript: opts.gateRunScript, log: opts.log });
   const orchestrator = new DeepSeekOrchestrator(llm);
   const result = await runPipeline(
     {

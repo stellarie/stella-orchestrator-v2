@@ -63,4 +63,17 @@ describe("WorkerRunner", () => {
     expect(res.escalated).toBe(true);
     expect(res.iterations).toBe(3);
   });
+
+  it("logs each tool call when a logger is provided", async () => {
+    const events: string[] = [];
+    const llm = new MockLLMClient([
+      { content: "", toolCalls: [{ id: "1", name: "fs", arguments: { op: "list", path: "." } }] },
+      { content: "done", toolCalls: [] },
+    ]);
+    const registry = new ToolRegistry().register(fsTool);
+    await new WorkerRunner({ llm, registry, vaultDir, log: (e, d) => events.push(`${e}:${d}`) }).run(coder, "x", {
+      root,
+    });
+    expect(events.some((e) => e.startsWith("tool:coder:fs"))).toBe(true);
+  });
 });

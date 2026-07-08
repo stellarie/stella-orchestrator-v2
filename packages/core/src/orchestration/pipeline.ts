@@ -26,9 +26,50 @@ export interface PipelineResult {
   reviewCycles: number;
 }
 
+function designContext(priorOutputs: Record<string, string>): string {
+  return [
+    `Architecture:\n${priorOutputs.architect ?? ""}`,
+    `Plan:\n${priorOutputs.plan ?? ""}`,
+    `Test strategy:\n${priorOutputs["test-strategy"] ?? ""}`,
+  ].join("\n\n");
+}
+
+/** The coder's instruction: role-scoped design context, and on rework the SPECIFIC gate failures to fix. */
+export function composeCoderInstruction(
+  task: string,
+  priorOutputs: Record<string, string>,
+  cycle: number,
+  lastGateFailure: string,
+  lastReviewNotes: string,
+): string {
+  const parts = [`Task: ${task}`, designContext(priorOutputs)];
+  if (cycle > 1) {
+    parts.push(
+      `REWORK cycle ${cycle}. The previous attempt FAILED these gates:\n${lastGateFailure}\n\n` +
+        `Reviewer notes:\n${lastReviewNotes}\n\n` +
+        `Fix these SPECIFIC issues incrementally. Keep what already compiles; do NOT rebuild from scratch ` +
+        `or you risk regressing working code.`,
+    );
+  }
+  return parts.join("\n\n");
+}
+
+export function composeTestWriterInstruction(task: string, priorOutputs: Record<string, string>): string {
+  return [
+    `Task: ${task}`,
+    `Test strategy:\n${priorOutputs["test-strategy"] ?? ""}`,
+    `Write or adjust tests to match the strategy and the implemented code.`,
+  ].join("\n\n");
+}
+
+export function composeDocumentInstruction(task: string, priorOutputs: Record<string, string>): string {
+  return [`Task: ${task}`, `Plan:\n${priorOutputs.plan ?? ""}`, `Document the delivered work concisely.`].join("\n\n");
+}
+
 /**
  * The SDLC pipeline. Claude/DeepSeek (the orchestrator) reasons; DeepSeek workers do;
- * deterministic gates PROVE — and always run before the subjective judge.
+ * deterministic gates PROVE — and always run before the subjective judge. Rework cycles
+ * feed the coder the specific gate failures so it fixes incrementally instead of rebuilding.
  */
 export async function runPipeline(
   deps: PipelineDeps,
@@ -73,11 +114,24 @@ export async function runPipeline(
 
   let passed = false;
   let reviewCycles = 0;
+  let lastGateFailure = "";
+  let lastReviewNotes = "";
   while (reviewCycles < maxReviewCycles) {
     reviewCycles++;
-    // 5. implement + write tests (workers)
-    await record(`implement-${reviewCycles}`, await runWorker("coder", input.instruction));
-    await record(`test-write-${reviewCycles}`, await runWorker("test-writer", input.instruction));
+    // 5. implement + write tests (role-scoped; rework cycles get the specific gate failures to fix)
+    const coderInstruction = composeCoderInstruction(
+      input.instruction,
+      priorOutputs,
+      reviewCycles,
+      lastGateFailure,
+      lastReviewNotes,
+    );
+    await record(`implement-${reviewCycles}`, await runWorker("coder", coderInstruction));
+    await record(
+      `test-write-${reviewCycles}`,
+      await runWorker("test-writer", composeTestWriterInstruction(input.instruction, priorOutputs)),
+    );
+
     // 6. deterministic gates — BEFORE the judge
     const gateResults = await gates.run();
     stages.push(`gates-${reviewCycles}`);
@@ -85,13 +139,20 @@ export async function runPipeline(
     log(`gates-${reviewCycles}`, gateLine);
     await blackboard.write(
       `gates-${reviewCycles}.md`,
-      gateResults.map((g) => `${g.kind}: ${g.passed ? "PASS" : "FAIL"}`).join("\n"),
+      gateResults.map((g) => `${g.kind}: ${g.passed ? "PASS" : "FAIL"}\n${g.output}`).join("\n\n"),
     );
+    lastGateFailure =
+      gateResults
+        .filter((g) => !g.passed)
+        .map((g) => `${g.kind}:\n${g.output}`)
+        .join("\n\n") || "(all gates passed)";
+
     // 7. judge (only after gates)
     const j = await orchestrator.judge(ctx, gateResults, priorOutputs);
     stages.push(`review-${reviewCycles}`);
     log(`review-${reviewCycles}`, j.verdict);
     await blackboard.write(`review-${reviewCycles}.md`, `${j.verdict}\n${j.notes}`);
+    lastReviewNotes = j.notes;
     if (j.verdict === "PASS") {
       passed = true;
       break;
@@ -103,7 +164,7 @@ export async function runPipeline(
     return { stages, verdict: "ESCALATED", escalated: true, reviewCycles };
   }
   // 8. document (worker)
-  await record("document", await runWorker("documenter", input.instruction));
+  await record("document", await runWorker("documenter", composeDocumentInstruction(input.instruction, priorOutputs)));
   log("pipeline.done", "PASS");
   return { stages, verdict: "PASS", escalated: false, reviewCycles };
 }

@@ -30,6 +30,8 @@ export interface BuildPrimitivesOptions {
   llm?: LLMClient;
   /** Injectable gate executor for tests (defaults to running the repo's own scripts). */
   gateRunScript?: (script: string, cwd: string) => Promise<{ ok: boolean; output: string }>;
+  /** Optional logger threaded into the worker runner (per-tool-call visibility). */
+  log?: (event: string, detail?: string) => void;
 }
 
 function makeDefaultLLM(): LLMClient {
@@ -56,7 +58,11 @@ function defaultRoster(): Record<string, WorkerDef> {
     researcher: mk("researcher", "Research the task; gather repo and web context.", ["fs", "web", "blackboard"]),
     proposer: mk("proposer", "Propose a design approach for the design council.", ["blackboard"]),
     "red-teamer": mk("red-teamer", "Attack the proposed design; surface disagreements.", ["blackboard"]),
-    coder: mk("coder", "Implement only the files named in your instruction.", ["fs", "shell", "blackboard"]),
+    coder: mk(
+      "coder",
+      "Implement only the files named in your instruction. Write source only — do not run package installers or modify package.json; dependency setup and gates are handled for you.",
+      ["fs", "shell", "blackboard"],
+    ),
     "test-writer": mk("test-writer", "Write tests per the test strategy.", ["fs", "shell", "blackboard"]),
     documenter: mk("documenter", "Document the delivered work.", ["fs", "blackboard"]),
   };
@@ -72,7 +78,7 @@ export function buildPrimitives(root: string, opts: BuildPrimitivesOptions): Pri
     .register(gitTool)
     .register(blackboardTool)
     .register(webTool);
-  const workers = new WorkerRunner({ llm, registry, vaultDir: opts.vaultDir });
+  const workers = new WorkerRunner({ llm, registry, vaultDir: opts.vaultDir, log: opts.log });
   const gates = new GateRunner(root, opts.gateRunScript ? { runScript: opts.gateRunScript } : {});
   const roster = defaultRoster();
 
