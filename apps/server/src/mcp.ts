@@ -18,8 +18,8 @@ const DEFAULT_VAULT = join(homedir(), "notes", "wiki", "how-claude-thinks");
  * Logs lifecycle + every tool call to STDERR (stdout is reserved for the JSON-RPC protocol).
  */
 export function createMcpServer(initialRoot: string, vaultDir: string): McpServer {
-  const state = createOrchestratorState(initialRoot, vaultDir);
   const log = createLogger("mcp");
+  const state = createOrchestratorState(initialRoot, vaultDir, { log });
   const server = new McpServer({ name: "stella-orchestrator-v2", version: "0.0.0" });
 
   server.registerTool(

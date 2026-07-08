@@ -1,5 +1,6 @@
 import type { LLMClient } from "@stella/core";
 import { buildPrimitives, type Primitives } from "./primitives.js";
+import type { Logger } from "./log.js";
 
 /** Holds the orchestrator's current target repo; `setRepo` re-wires the primitives at runtime. */
 export interface OrchestratorState {
@@ -11,10 +12,10 @@ export interface OrchestratorState {
 export function createOrchestratorState(
   initialRoot: string,
   vaultDir: string,
-  opts: { llm?: LLMClient } = {},
+  opts: { llm?: LLMClient; log?: Logger } = {},
 ): OrchestratorState {
   let root = initialRoot;
-  let prim = buildPrimitives(root, { vaultDir, llm: opts.llm });
+  let prim = buildPrimitives(root, { vaultDir, llm: opts.llm, log: opts.log });
   return {
     get root() {
       return root;
@@ -24,7 +25,7 @@ export function createOrchestratorState(
     },
     setRepo(path: string) {
       root = path;
-      prim = buildPrimitives(path, { vaultDir, llm: opts.llm });
+      prim = buildPrimitives(path, { vaultDir, llm: opts.llm, log: opts.log });
     },
   };
 }
