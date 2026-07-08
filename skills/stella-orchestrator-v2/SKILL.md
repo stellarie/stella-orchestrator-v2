@@ -15,7 +15,9 @@ The server is an MCP server (stdio). Launch it pointed at the target repo:
 ORCH_REPO=<target-repo> corepack pnpm --filter @stella/server mcp
 ```
 
-It exposes these tools: `run_worker(role, instruction)`, `blackboard_write(path, content)`, `blackboard_read(path)`, `blackboard_list()`, `run_gates()`. Every worker you dispatch already has the full how-claude-thinks framework injected into its system prompt.
+It exposes these tools: `set_repo(path)`, `run_worker(role, instruction)`, `blackboard_write(path, content)`, `blackboard_read(path)`, `blackboard_list()`, `run_gates()`. Every worker you dispatch already has the full how-claude-thinks framework injected into its system prompt.
+
+**First, call `set_repo(<your current working directory>)`** so the orchestrator targets the user's project. You know your cwd — the user should never have to set `ORCH_REPO` by hand.
 
 ## Step 0 — Ask the mode first
 
