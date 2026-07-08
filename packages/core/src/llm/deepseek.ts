@@ -13,6 +13,7 @@ interface ApiMessage {
 }
 interface DeepSeekCompletion {
   choices: Array<{ message?: ApiMessage }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
 }
 
 export interface DeepSeekClientOptions {
@@ -98,10 +99,14 @@ export class DeepSeekClient implements LLMClient {
     }
     const data = (await res.json()) as DeepSeekCompletion;
     const msg = data.choices[0]?.message;
+    const usage = data.usage
+      ? { prompt: data.usage.prompt_tokens ?? 0, completion: data.usage.completion_tokens ?? 0 }
+      : undefined;
     return {
       content: msg?.content ?? "",
       reasoning: msg?.reasoning_content,
       toolCalls: (msg?.tool_calls ?? []).map(mapToolCall),
+      usage,
     };
   }
 }

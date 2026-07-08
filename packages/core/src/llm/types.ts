@@ -23,6 +23,7 @@ export interface LLMResponse {
   content: string;
   toolCalls: LLMToolCall[];
   reasoning?: string;
+  usage?: { prompt: number; completion: number };
 }
 
 export interface ChatRequest {

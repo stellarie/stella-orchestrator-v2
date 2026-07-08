@@ -61,4 +61,20 @@ describe("DeepSeekClient", () => {
     const client = new DeepSeekClient({ apiKey: "k", fetchImpl: badFetch });
     await expect(client.chat({ messages: [] })).rejects.toThrow(/500/);
   });
+
+  it("maps token usage from the completion", async () => {
+    const fetchImpl = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: "hi", reasoning_content: "thought" } }],
+        usage: { prompt_tokens: 11, completion_tokens: 7 },
+      }),
+      text: async () => "",
+    })) as unknown as typeof fetch;
+    const client = new DeepSeekClient({ apiKey: "k", fetchImpl });
+    const res = await client.chat({ messages: [{ role: "user", content: "x" }] });
+    expect(res.reasoning).toBe("thought");
+    expect(res.usage).toEqual({ prompt: 11, completion: 7 });
+  });
 });
