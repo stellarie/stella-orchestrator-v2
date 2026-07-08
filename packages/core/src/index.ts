@@ -25,3 +25,17 @@ export type { WorkerRunResult, WorkerRunnerDeps } from "./worker/runner.js";
 // State
 export { StateStore } from "./state/store.js";
 export { IterationTracker } from "./state/escalation.js";
+
+// LLM — DeepSeek
+export { DeepSeekClient } from "./llm/deepseek.js";
+export type { DeepSeekClientOptions } from "./llm/deepseek.js";
+
+// Tools — web
+export { makeWebTool, webTool } from "./tools/web-tool.js";
+export type { WebToolOptions, SearchImpl } from "./tools/web-tool.js";
+
+// Orchestration
+export type { Orchestrator, StageContext, ReasonStage, JudgeVerdict } from "./orchestration/orchestrator.js";
+export { runPipeline } from "./orchestration/pipeline.js";
+export type { PipelineDeps, PipelineResult } from "./orchestration/pipeline.js";
+export { DeepSeekOrchestrator } from "./orchestration/deepseek-orchestrator.js";
