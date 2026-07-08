@@ -76,19 +76,19 @@ Two one-time registrations, then it's available every session.
 ### 1. Register the MCP server (user scope = every project)
 
 There is no `cwd` field in MCP config, so we use pnpm's `-C <repo>` to run from the workspace no matter where
-Claude Code spawns it. `ORCH_REPO=${CLAUDE_PROJECT_DIR}` auto-targets whatever project you're in (the skill also
-calls `set_repo` as a fallback).
+Claude Code spawns it. The server targets your project because the `orchestrate-v2` skill calls
+`set_repo(<your project dir>)` first — you never set `ORCH_REPO` by hand. (To auto-target *without* the skill,
+hand-add `"env": { "ORCH_REPO": "${CLAUDE_PROJECT_DIR}" }` to the server's entry in `~/.claude.json`.)
 
 **Linux / macOS:**
 ```bash
 claude mcp add --transport stdio --scope user \
-  --env 'ORCH_REPO=${CLAUDE_PROJECT_DIR}' \
   orchestrate-v2 -- corepack pnpm -C ~/stella-orchestrator-v2 --filter @stella/server mcp
 ```
 
 **Windows:**
 ```bash
-claude mcp add --transport stdio --scope user --env 'ORCH_REPO=${CLAUDE_PROJECT_DIR}' orchestrate-v2 -- corepack pnpm -C C:/Users/Stella/stella-orchestrator-v2 --filter @stella/server mcp
+claude mcp add --transport stdio --scope user orchestrate-v2 -- corepack pnpm -C C:/Users/Stella/stella-orchestrator-v2 --filter @stella/server mcp
 ```
 
 Verify with `claude mcp list` (should show `orchestrate-v2`). Next session Claude Code has the tools:
