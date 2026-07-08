@@ -9,6 +9,7 @@ export { fsTool } from "./tools/fs-tool.js";
 export { shellTool } from "./tools/shell-tool.js";
 export { gitTool } from "./tools/git-tool.js";
 export { blackboardTool } from "./tools/blackboard-tool.js";
+export { memoryTool } from "./tools/memory-tool.js";
 export { ToolRegistry } from "./tools/registry.js";
 
 // Blackboard
