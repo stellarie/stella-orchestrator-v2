@@ -32,7 +32,7 @@ const ARTIFACTS = [
 
 describe("full pipeline integration (MOCK, against sample-target)", () => {
   it("produces the complete blackboard artifact set and a PASS verdict", async () => {
-    const llm = new MockLLMClient(Array.from({ length: 14 }, () => ({ content: "PASS", toolCalls: [] })));
+    const llm = new MockLLMClient(Array.from({ length: 20 }, () => ({ content: "PASS", toolCalls: [] })));
     const prim = buildPrimitives(root, {
       vaultDir,
       llm,

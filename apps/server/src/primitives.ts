@@ -77,6 +77,11 @@ function defaultRoster(): Record<string, WorkerDef> {
     ),
     "test-writer": mk("test-writer", "Write tests per the test strategy.", ["fs", "shell", "blackboard", "memory"]),
     documenter: mk("documenter", "Document the delivered work.", ["fs", "blackboard", "memory"]),
+    reviewer: mk(
+      "reviewer",
+      "Audit the delivered code against the design contracts and plan. Read the design artifacts and source files (read-only), then write findings as JSON to the blackboard file review-findings.json. Do not modify source.",
+      ["fs", "blackboard"],
+    ),
   };
 }
 

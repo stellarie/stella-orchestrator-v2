@@ -38,7 +38,11 @@ Run these in order. Write each output to the blackboard (`blackboard_write`) so 
 5. **test-strategy (you)** — acceptance criteria + a test plan per unit → `test-strategy.md`.
 6. **implement** — `run_worker("coder", …)` (one per unit, scope-locked to named files) + `run_worker("test-writer", …)`.
 7. **gates** — `run_gates()`. This runs typecheck/lint/build/test. **Always run this before you judge.** The machine owns what a machine can check.
-8. **review (you)** — read the gate results first. If any gate failed, the verdict is **REWORK** regardless of how good the code looks — loop back to step 6 with the failure as targeted feedback. Only when gates are green do you judge intent/contract conformance. Bound the loop (≈3 cycles) then **escalate**.
+8. **review (you)** — read the gate results first. If any gate failed, the verdict is **REWORK** — loop back to step 6 with the failures as targeted feedback; do NOT review broken code. Only when gates are green, audit conformance:
+   - `run_worker("reviewer", …)` to DRAFT findings — it reads the code vs `contracts/manifest.md` + the plan and writes `review-findings.json` to the blackboard.
+   - **Review the reviewer's output yourself**: read the actual code against the contracts + plan, drop hallucinations/duplicates, and ADD anything it missed (you are the non-correlated check — a missing-file finding is legitimate, so file-absence is not a reason to drop). This confirmed set is what counts.
+   - For each offending unit, dispatch a scope-locked `run_worker("coder", …)` with a prompt naming the SPECIFIC violations (ref → problem → required fix → file:line) — "fix exactly these, keep the rest, don't rebuild". Re-run `run_gates()`, then re-review.
+   - **PASS only when your confirmed finding set is empty** (never on gates-green alone). Bound the loop to ~4 cycles, then **escalate** to the user with the open findings.
 9. **document** — `run_worker("documenter", …)` → `document.md`. Then commit per the mode.
 
 ## Discipline (these are load-bearing)
