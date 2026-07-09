@@ -8,6 +8,7 @@ export const ROLE_OUTPUT_SECTIONS: Record<Role, string[]> = {
   coder: ["Files Changed", "Notes"],
   "test-writer": ["Tests Added", "How to run"],
   documenter: ["Document"],
+  reviewer: ["Findings"],
 };
 
 /** Roles whose file-list section is cross-checked against what the worker actually wrote. */

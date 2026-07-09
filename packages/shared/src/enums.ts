@@ -7,6 +7,7 @@ export const RoleSchema = z.enum([
   "coder",
   "test-writer",
   "documenter",
+  "reviewer",
 ]);
 export type Role = z.infer<typeof RoleSchema>;
 
