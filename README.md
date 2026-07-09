@@ -28,7 +28,7 @@ Pipeline: `research → architect → plan → test-strategy → implement → g
 ```bash
 cd ~/stella-orchestrator-v2
 corepack pnpm install
-corepack pnpm test         # 130 tests
+corepack pnpm test         # 133 tests
 corepack pnpm typecheck
 ```
 
@@ -121,5 +121,5 @@ call `set_repo(<your project dir>)` first, so you never have to set `ORCH_REPO` 
 
 ## Status
 
-- **Tested offline (130 tests):** every unit + a full pipeline integration on MOCK.
+- **Tested offline (133 tests):** every unit + a full pipeline integration on MOCK.
 - **Needs a real key / MCP client (not yet smoke-tested):** live DeepSeek runs and the MCP stdio round-trip with a client.
