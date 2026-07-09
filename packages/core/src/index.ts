@@ -53,3 +53,11 @@ export {
 } from "./orchestration/pipeline.js";
 export type { PipelineDeps, PipelineResult, PipelineLog } from "./orchestration/pipeline.js";
 export { DeepSeekOrchestrator } from "./orchestration/deepseek-orchestrator.js";
+export {
+  composeReworkPrompt,
+  composeReviewRework,
+  composeReviewerInstruction,
+  readDraftFindings,
+  parseReviewReport,
+  formatReport,
+} from "./orchestration/review-io.js";
