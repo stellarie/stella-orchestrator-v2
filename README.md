@@ -7,7 +7,10 @@ path-jailed tools, deterministic gates, a blackboard) with a swappable **driver*
 - **`deepseek-v4-pro`** (autonomous) — a CLI orchestrator runs the identical pipeline with no Claude attached.
 
 Claude/DeepSeek *reasons*, DeepSeek workers *generate*, deterministic gates *prove* — and gates always run
-**before** the judge. Every worker gets the full how-claude-thinks framework injected into its system prompt.
+**before** the review. The review is contract-conformance: a `reviewer` worker checks the delivered code against the
+contracts + plan, the orchestrator curates those findings (dropping false positives, adding misses), and the pipeline
+reworks until **every** confirmed finding is fixed — it does not pass on gates-green alone, and escalates the open
+findings if it can't converge. Every worker gets the full how-claude-thinks framework injected into its system prompt.
 
 Pipeline: `research → architect → plan → test-strategy → implement → gates → review → document`.
 
@@ -25,7 +28,7 @@ Pipeline: `research → architect → plan → test-strategy → implement → g
 ```bash
 cd ~/stella-orchestrator-v2
 corepack pnpm install
-corepack pnpm test         # 65 tests
+corepack pnpm test         # 130 tests
 corepack pnpm typecheck
 ```
 
@@ -113,9 +116,10 @@ call `set_repo(<your project dir>)` first, so you never have to set `ORCH_REPO` 
 ## Docs
 
 - Design spec: `docs/superpowers/specs/2026-07-08-stella-orchestrator-v2-design.md`
+- Contract-conformance review (reviewer role + rework-until-done): `docs/superpowers/specs/2026-07-09-review-contract-conformance-design.md`
 - Implementation plans: `docs/superpowers/plans/`
 
 ## Status
 
-- **Tested offline (65 tests):** every unit + a full pipeline integration on MOCK.
+- **Tested offline (130 tests):** every unit + a full pipeline integration on MOCK.
 - **Needs a real key / MCP client (not yet smoke-tested):** live DeepSeek runs and the MCP stdio round-trip with a client.
