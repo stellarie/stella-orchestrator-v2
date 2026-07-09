@@ -1,9 +1,10 @@
-import type { Mode, WorkerDef } from "@stella/shared";
+import type { Mode, ReviewFinding, WorkerDef } from "@stella/shared";
 import type { Blackboard } from "../blackboard/store.js";
 import type { GateRunner } from "../gates/runner.js";
 import type { ToolContext } from "../tools/types.js";
 import type { WorkerRunner } from "../worker/runner.js";
 import type { Orchestrator, StageContext } from "./orchestrator.js";
+import { composeReviewRework, composeReviewerInstruction, formatReport, readDraftFindings } from "./review-io.js";
 
 export type PipelineLog = (event: string, detail?: string) => void;
 
@@ -24,6 +25,7 @@ export interface PipelineResult {
   verdict: "PASS" | "ESCALATED";
   escalated: boolean;
   reviewCycles: number;
+  openFindings: ReviewFinding[];
 }
 
 function designContext(priorOutputs: Record<string, string>): string {
@@ -40,13 +42,13 @@ export function composeCoderInstruction(
   priorOutputs: Record<string, string>,
   cycle: number,
   lastGateFailure: string,
-  lastReviewNotes: string,
+  reviewRework: string,
 ): string {
   const parts = [`Task: ${task}`, designContext(priorOutputs)];
   if (cycle > 1) {
     parts.push(
       `REWORK cycle ${cycle}. The previous attempt FAILED these gates:\n${lastGateFailure}\n\n` +
-        `Reviewer notes:\n${lastReviewNotes}\n\n` +
+        `Reviewer rework — fix EVERY item:\n${reviewRework || "(no contract findings; fix the gate failures above)"}\n\n` +
         `Fix these SPECIFIC issues incrementally. Keep what already compiles; do NOT rebuild from scratch ` +
         `or you risk regressing working code.`,
     );
@@ -77,7 +79,7 @@ export async function runPipeline(
 ): Promise<PipelineResult> {
   const { orchestrator, workers, gates, roster, blackboard } = deps;
   const log: PipelineLog = deps.log ?? (() => {});
-  const maxReviewCycles = deps.maxReviewCycles ?? 3;
+  const maxReviewCycles = deps.maxReviewCycles ?? 4;
   const ctx: StageContext = {
     root: input.root,
     blackboard,
@@ -115,16 +117,17 @@ export async function runPipeline(
   let passed = false;
   let reviewCycles = 0;
   let lastGateFailure = "";
-  let lastReviewNotes = "";
+  let reviewRework = "";
+  let openFindings: ReviewFinding[] = [];
   while (reviewCycles < maxReviewCycles) {
     reviewCycles++;
-    // 5. implement + write tests (role-scoped; rework cycles get the specific gate failures to fix)
+    // 5. implement + write tests (rework cycles get the gate failures + per-unit findings)
     const coderInstruction = composeCoderInstruction(
       input.instruction,
       priorOutputs,
       reviewCycles,
       lastGateFailure,
-      lastReviewNotes,
+      reviewRework,
     );
     await record(`implement-${reviewCycles}`, await runWorker("coder", coderInstruction));
     await record(
@@ -132,7 +135,7 @@ export async function runPipeline(
       await runWorker("test-writer", composeTestWriterInstruction(input.instruction, priorOutputs)),
     );
 
-    // 6. deterministic gates — BEFORE the judge
+    // 6. deterministic gates — BEFORE any review
     const gateResults = await gates.run();
     stages.push(`gates-${reviewCycles}`);
     const gateLine = gateResults.map((g) => `${g.kind}: ${g.passed ? "PASS" : "FAIL"}`).join(", ") || "no gates";
@@ -141,30 +144,48 @@ export async function runPipeline(
       `gates-${reviewCycles}.md`,
       gateResults.map((g) => `${g.kind}: ${g.passed ? "PASS" : "FAIL"}\n${g.output}`).join("\n\n"),
     );
+    const allGatesPass = gateResults.every((g) => g.passed);
     lastGateFailure =
       gateResults
         .filter((g) => !g.passed)
         .map((g) => `${g.kind}:\n${g.output}`)
         .join("\n\n") || "(all gates passed)";
 
-    // 7. judge (only after gates)
-    const j = await orchestrator.judge(ctx, gateResults, priorOutputs);
+    // Red gate: rework on the gate failures; do NOT audit broken code.
+    if (!allGatesPass) {
+      reviewRework = "";
+      openFindings = [];
+      log(`review-${reviewCycles}`, "SKIPPED (gates red)");
+      continue;
+    }
+
+    // 7. review (hybrid): reviewer worker drafts findings -> orchestrator curates -> confirmed set.
+    await runWorker("reviewer", composeReviewerInstruction(input.instruction, priorOutputs));
+    const draft = await readDraftFindings(blackboard);
+    const report = await orchestrator.review(ctx, gateResults, draft, priorOutputs);
+    openFindings = report.findings;
     stages.push(`review-${reviewCycles}`);
-    log(`review-${reviewCycles}`, j.verdict);
-    await blackboard.write(`review-${reviewCycles}.md`, `${j.verdict}\n${j.notes}`);
-    lastReviewNotes = j.notes;
-    if (j.verdict === "PASS") {
+    log(`review-${reviewCycles}`, report.findings.length === 0 ? "PASS" : `${report.findings.length} findings`);
+    await blackboard.write(`review-${reviewCycles}.md`, formatReport(report));
+
+    // 8. PASS only when the orchestrator-confirmed finding set is empty.
+    if (report.findings.length === 0) {
       passed = true;
       break;
     }
+    reviewRework = composeReviewRework(report.findings);
   }
 
   if (!passed) {
+    await blackboard.write(
+      "review-open-findings.md",
+      openFindings.length ? formatReport({ findings: openFindings }) : `# Escalated on gate failure\n\n${lastGateFailure}`,
+    );
     log("pipeline.done", "ESCALATED");
-    return { stages, verdict: "ESCALATED", escalated: true, reviewCycles };
+    return { stages, verdict: "ESCALATED", escalated: true, reviewCycles, openFindings };
   }
-  // 8. document (worker)
+  // 9. document (worker)
   await record("document", await runWorker("documenter", composeDocumentInstruction(input.instruction, priorOutputs)));
   log("pipeline.done", "PASS");
-  return { stages, verdict: "PASS", escalated: false, reviewCycles };
+  return { stages, verdict: "PASS", escalated: false, reviewCycles, openFindings: [] };
 }

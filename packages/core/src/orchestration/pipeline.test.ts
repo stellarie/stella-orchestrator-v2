@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { WorkerDef } from "@stella/shared";
+import type { ReviewReport, WorkerDef } from "@stella/shared";
 import { MockLLMClient } from "../llm/mock.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { blackboardTool } from "../tools/blackboard-tool.js";
@@ -11,7 +11,7 @@ import { WorkerRunner } from "../worker/runner.js";
 import { GateRunner } from "../gates/runner.js";
 import { Blackboard } from "../blackboard/store.js";
 import { runPipeline, composeCoderInstruction, type PipelineDeps } from "./pipeline.js";
-import type { JudgeVerdict, Orchestrator } from "./orchestrator.js";
+import type { Orchestrator } from "./orchestrator.js";
 
 const vaultDir = fileURLToPath(new URL("../../../thinking/src/fixtures", import.meta.url));
 
@@ -28,15 +28,15 @@ function worker(role: WorkerDef["role"]): WorkerDef {
 class MockOrchestrator implements Orchestrator {
   constructor(
     private readonly timeline: string[],
-    private readonly verdicts: JudgeVerdict[],
+    private readonly reports: ReviewReport[],
   ) {}
   async reason(stage: string): Promise<string> {
     this.timeline.push(`reason:${stage}`);
     return `${stage} output`;
   }
-  async judge(): Promise<JudgeVerdict> {
-    this.timeline.push("judge");
-    return this.verdicts.shift() ?? { verdict: "PASS", notes: "" };
+  async review(): Promise<ReviewReport> {
+    this.timeline.push("review");
+    return this.reports.shift() ?? { findings: [] };
   }
 }
 
@@ -49,72 +49,116 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function makeDeps(timeline: string[], verdicts: JudgeVerdict[]): PipelineDeps {
-  const workers = new WorkerRunner({ llm: new MockLLMClient([]), registry: new ToolRegistry().register(blackboardTool), vaultDir });
+function makeDeps(
+  timeline: string[],
+  reports: ReviewReport[],
+  gateOk = true,
+): { deps: PipelineDeps; workerLLM: MockLLMClient } {
+  const workerLLM = new MockLLMClient([]);
+  const workers = new WorkerRunner({
+    llm: workerLLM,
+    registry: new ToolRegistry().register(blackboardTool),
+    vaultDir,
+  });
   const gates = new GateRunner(root, {
     runScript: async (s) => {
       timeline.push(`gate:${s}`);
-      return { ok: true, output: "" };
+      return { ok: gateOk, output: gateOk ? "" : "boom" };
     },
   });
-  return {
-    orchestrator: new MockOrchestrator(timeline, verdicts),
+  const deps: PipelineDeps = {
+    orchestrator: new MockOrchestrator(timeline, reports),
     workers,
     gates,
     roster: {
       researcher: worker("researcher"),
       coder: worker("coder"),
       "test-writer": worker("test-writer"),
+      reviewer: worker("reviewer"),
       documenter: worker("documenter"),
     },
     blackboard: new Blackboard(root),
     maxReviewCycles: 3,
   };
+  return { deps, workerLLM };
 }
 
 describe("runPipeline", () => {
-  it("runs stages in order, gates before the judge, and documents on PASS", async () => {
+  it("runs stages in order, gates before the review, and documents on PASS", async () => {
     const timeline: string[] = [];
-    const deps = makeDeps(timeline, [{ verdict: "PASS", notes: "ok" }]);
+    const { deps } = makeDeps(timeline, [{ findings: [] }]);
     const res = await runPipeline(deps, { root, instruction: "add feature X", mode: "delegated" });
 
     expect(res.verdict).toBe("PASS");
     expect(res.escalated).toBe(false);
+    expect(res.openFindings).toEqual([]);
     expect(res.stages).toContain("research");
     expect(res.stages).toContain("architect");
     expect(res.stages).toContain("document");
 
-    // the load-bearing invariant: a gate ran before the judge
     const firstGate = timeline.findIndex((e) => e.startsWith("gate:"));
-    const firstJudge = timeline.indexOf("judge");
+    const firstReview = timeline.indexOf("review");
     expect(firstGate).toBeGreaterThanOrEqual(0);
-    expect(firstGate).toBeLessThan(firstJudge);
+    expect(firstGate).toBeLessThan(firstReview);
 
-    // blackboard artifact landed
     expect(await deps.blackboard.read("architect.md")).toBe("architect output");
   });
 
-  it("escalates after maxReviewCycles of REWORK and does not document", async () => {
+  it("loops until the confirmed finding set is empty, feeding the coder the specific findings", async () => {
     const timeline: string[] = [];
-    const deps = makeDeps(timeline, [
-      { verdict: "REWORK", notes: "" },
-      { verdict: "REWORK", notes: "" },
-      { verdict: "REWORK", notes: "" },
-    ]);
+    const finding = {
+      severity: "blocker" as const,
+      ref: "manifest: foo()",
+      file: "src/a.ts",
+      problem: "missing",
+      requiredFix: "add foo()",
+      unit: "src/a.ts",
+    };
+    const { deps, workerLLM } = makeDeps(timeline, [{ findings: [finding] }, { findings: [] }]);
+    const res = await runPipeline(deps, { root, instruction: "x", mode: "auto" });
+
+    expect(res.verdict).toBe("PASS");
+    expect(res.reviewCycles).toBe(2);
+    // the cycle-2 coder was handed the specific violation to fix
+    expect(workerLLM.calls.some((c) => (c.messages[0]?.content ?? "").includes("manifest: foo()"))).toBe(true);
+  });
+
+  it("escalates after maxReviewCycles of open findings, surfacing them, and does not document", async () => {
+    const timeline: string[] = [];
+    const finding = {
+      severity: "major" as const,
+      ref: "plan: B2",
+      file: "src/b.ts",
+      problem: "half-built",
+      requiredFix: "finish B2",
+      unit: "src/b.ts",
+    };
+    const { deps } = makeDeps(timeline, [{ findings: [finding] }, { findings: [finding] }, { findings: [finding] }]);
     const res = await runPipeline(deps, { root, instruction: "x", mode: "auto" });
 
     expect(res.verdict).toBe("ESCALATED");
     expect(res.escalated).toBe(true);
     expect(res.reviewCycles).toBe(3);
+    expect(res.openFindings).toHaveLength(1);
     expect(res.stages).not.toContain("document");
+    expect(await deps.blackboard.read("review-open-findings.md")).toContain("plan: B2");
+  });
+
+  it("on a red gate, reworks on the gates and never runs the review", async () => {
+    const timeline: string[] = [];
+    const { deps } = makeDeps(timeline, [], false);
+    const res = await runPipeline(deps, { root, instruction: "x", mode: "auto" });
+
+    expect(res.verdict).toBe("ESCALATED");
+    expect(res.openFindings).toEqual([]);
+    expect(timeline).not.toContain("review");
+    expect(await deps.blackboard.read("review-open-findings.md")).toContain("Escalated on gate failure");
   });
 
   it("emits stage log events when a logger is provided", async () => {
     const events: string[] = [];
-    const deps: PipelineDeps = {
-      ...makeDeps([], [{ verdict: "PASS", notes: "" }]),
-      log: (e) => events.push(e),
-    };
+    const { deps } = makeDeps([], [{ findings: [] }]);
+    deps.log = (e) => events.push(e);
     await runPipeline(deps, { root, instruction: "x", mode: "auto" });
     expect(events).toContain("pipeline.start");
     expect(events).toContain("architect");
@@ -133,10 +177,11 @@ describe("composeCoderInstruction", () => {
     expect(c1).not.toContain("REWORK");
   });
 
-  it("adds the specific gate failures + do-not-rebuild guidance on rework cycles", () => {
-    const c2 = composeCoderInstruction("build X", prior, 2, "typecheck:\nerror TS2304", "reviewer notes here");
+  it("embeds the gate failures and the per-unit rework on rework cycles", () => {
+    const c2 = composeCoderInstruction("build X", prior, 2, "typecheck:\nerror TS2304", "rework for src/a.ts: add foo()");
     expect(c2).toContain("REWORK cycle 2");
     expect(c2).toContain("error TS2304");
+    expect(c2).toContain("rework for src/a.ts: add foo()");
     expect(c2).toContain("do NOT rebuild");
   });
 });
