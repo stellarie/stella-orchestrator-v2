@@ -10,7 +10,7 @@ import { blackboardTool } from "../tools/blackboard-tool.js";
 import { WorkerRunner } from "../worker/runner.js";
 import { GateRunner } from "../gates/runner.js";
 import { Blackboard } from "../blackboard/store.js";
-import { runPipeline, composeCoderInstruction, type PipelineDeps } from "./pipeline.js";
+import { runPipeline, composeCoderInstruction, extractSalientErrors, type PipelineDeps } from "./pipeline.js";
 import type { Orchestrator } from "./orchestrator.js";
 
 const vaultDir = fileURLToPath(new URL("../../../thinking/src/fixtures", import.meta.url));
@@ -183,5 +183,36 @@ describe("composeCoderInstruction", () => {
     expect(c2).toContain("error TS2304");
     expect(c2).toContain("rework for src/a.ts: add foo()");
     expect(c2).toContain("do NOT rebuild");
+  });
+});
+
+describe("extractSalientErrors", () => {
+  it("keeps tsc + vitest error lines and drops progress noise", () => {
+    const out = [
+      "> tsc --noEmit",
+      "compiling...",
+      "src/a.ts(42,10): error TS2304: Cannot find name 'foo'.",
+      "some unrelated progress line",
+      "FAIL src/a.test.ts > does the thing",
+      "AssertionError: expected 1 to be 2",
+      "done in 3s",
+    ].join("\n");
+    const s = extractSalientErrors(out);
+    expect(s).toContain("error TS2304");
+    expect(s).toContain("FAIL src/a.test.ts");
+    expect(s).toContain("AssertionError");
+    expect(s).not.toContain("unrelated progress");
+    expect(s).not.toContain("compiling...");
+  });
+
+  it("caps the number of lines and notes the remainder", () => {
+    const out = Array.from({ length: 50 }, (_, i) => `src/x.ts(${i + 1},1): error TS1000: boom`).join("\n");
+    const s = extractSalientErrors(out, 10);
+    expect(s.split("\n").filter((l) => l.includes("error TS")).length).toBe(10);
+    expect(s).toContain("+40 more");
+  });
+
+  it("returns empty when nothing looks like an error", () => {
+    expect(extractSalientErrors("all good, building...\ndone")).toBe("");
   });
 });

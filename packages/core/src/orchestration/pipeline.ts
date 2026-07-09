@@ -56,6 +56,23 @@ export function composeCoderInstruction(
   return parts.join("\n\n");
 }
 
+/** Lines that signal an actual error/failure in gate output (tsc, eslint, vitest, build). */
+const ERROR_LINE =
+  /error TS\d+|(?:^|\s)error(?:\s|:)|\bFAIL(?:ED)?\b|[✗✘×✖]|AssertionError|\bExpected\b|\bReceived\b|\(\d+,\d+\)|:\d+:\d+/i;
+
+/**
+ * Pull the salient error lines out of raw gate (compiler/test) output so a rework coder
+ * gets the specific failures up front. Returns "" if nothing looks like an error — the
+ * caller then falls back to the full verbatim output.
+ */
+export function extractSalientErrors(output: string, max = 40): string {
+  const hits = output.split(/\r?\n/).filter((l) => l.trim() !== "" && ERROR_LINE.test(l));
+  if (hits.length === 0) return "";
+  const picked = hits.slice(0, max);
+  const more = hits.length > max ? `\n… +${hits.length - max} more error line(s)` : "";
+  return picked.join("\n") + more;
+}
+
 export function composeTestWriterInstruction(task: string, priorOutputs: Record<string, string>): string {
   return [
     `Task: ${task}`,
@@ -148,7 +165,12 @@ export async function runPipeline(
     lastGateFailure =
       gateResults
         .filter((g) => !g.passed)
-        .map((g) => `${g.kind}:\n${g.output}`)
+        .map((g) => {
+          const key = extractSalientErrors(g.output);
+          return key
+            ? `${g.kind}:\n▶ Key errors:\n${key}\n\nFull output:\n${g.output}`
+            : `${g.kind}:\n${g.output}`;
+        })
         .join("\n\n") || "(all gates passed)";
 
     // Red gate: rework on the gate failures; do NOT audit broken code.
