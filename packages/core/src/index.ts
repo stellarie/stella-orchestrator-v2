@@ -44,7 +44,7 @@ export { makeWebTool, webTool } from "./tools/web-tool.js";
 export type { WebToolOptions, SearchImpl } from "./tools/web-tool.js";
 
 // Orchestration
-export type { Orchestrator, StageContext, ReasonStage, JudgeVerdict } from "./orchestration/orchestrator.js";
+export type { Orchestrator, StageContext, ReasonStage } from "./orchestration/orchestrator.js";
 export {
   runPipeline,
   composeCoderInstruction,

@@ -1,6 +1,7 @@
-import type { GateResult } from "@stella/shared";
+import type { GateResult, ReviewFinding, ReviewReport } from "@stella/shared";
 import type { LLMClient } from "../llm/types.js";
-import type { JudgeVerdict, Orchestrator, ReasonStage, StageContext } from "./orchestrator.js";
+import type { Orchestrator, ReasonStage, StageContext } from "./orchestrator.js";
+import { parseReviewReport } from "./review-io.js";
 
 const STAGE_PROMPTS: Record<ReasonStage, string> = {
   architect: "You are the ARCHITECT. Decide the design; write requirements and exact contracts.",
@@ -13,14 +14,6 @@ function summarize(outputs: Record<string, string>): string {
   return Object.entries(outputs)
     .map(([k, v]) => `## ${k}\n${v.slice(0, 500)}`)
     .join("\n\n");
-}
-
-function parseVerdict(text: string, allGatesPass: boolean): "PASS" | "REWORK" {
-  if (!allGatesPass) return "REWORK"; // a machine gate failed — the judge cannot PASS
-  const upper = text.toUpperCase();
-  if (/\bREWORK\b/.test(upper)) return "REWORK";
-  if (/\bPASS\b/.test(upper)) return "PASS";
-  return "REWORK"; // default to caution
 }
 
 /** Plays the reasoning/judging role using a DeepSeek (LLMClient) backend. Injectable for tests. */
@@ -41,23 +34,30 @@ export class DeepSeekOrchestrator implements Orchestrator {
     return res.content;
   }
 
-  async judge(
+  async review(
     ctx: StageContext,
     gateResults: GateResult[],
+    draftFindings: ReviewFinding[],
     priorOutputs: Record<string, string>,
-  ): Promise<JudgeVerdict> {
+  ): Promise<ReviewReport> {
     const gatesSummary = gateResults.map((g) => `${g.kind}: ${g.passed ? "PASS" : "FAIL"}`).join("\n");
-    const allGatesPass = gateResults.every((g) => g.passed);
     const res = await this.llm.chat({
       system:
-        "You are the REVIEWER. Deterministic gates already ran. Judge intent/contract conformance only. First line: PASS or REWORK. Then notes.",
+        "You are the REVIEW CURATOR. A reviewer drafted findings by checking the delivered code against the design. " +
+        "Validate them: drop hallucinations and duplicates, KEEP real contract/plan violations, and ADD any obvious miss. " +
+        'Return ONLY JSON {"findings":[...]} where each finding has severity, ref, file, line?, problem, requiredFix, unit. ' +
+        "An empty findings array means the code fully conforms.",
       messages: [
         {
           role: "user",
-          content: `Task: ${ctx.instruction}\nGates:\n${gatesSummary}\n\nOutputs:\n${summarize(priorOutputs)}`,
+          content:
+            `Task: ${ctx.instruction}\nGates:\n${gatesSummary}\n\n` +
+            `Draft findings:\n${JSON.stringify(draftFindings, null, 2)}\n\n` +
+            `Design + outputs:\n${summarize(priorOutputs)}`,
         },
       ],
     });
-    return { verdict: parseVerdict(res.content, allGatesPass), notes: res.content };
+    // Conservative fallback: an unparseable curation keeps the draft (never a false PASS).
+    return parseReviewReport(res.content) ?? { findings: draftFindings };
   }
 }

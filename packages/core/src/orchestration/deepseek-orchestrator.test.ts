@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { GateResult } from "@stella/shared";
+import type { GateResult, ReviewFinding } from "@stella/shared";
 import { MockLLMClient } from "../llm/mock.js";
 import { Blackboard } from "../blackboard/store.js";
 import { DeepSeekOrchestrator } from "./deepseek-orchestrator.js";
@@ -12,7 +12,9 @@ const ctx: StageContext = {
   mode: "auto",
 };
 const gatesPass: GateResult[] = [{ kind: "test", passed: true, output: "" }];
-const gatesFail: GateResult[] = [{ kind: "test", passed: false, output: "1 failing" }];
+const draft: ReviewFinding[] = [
+  { severity: "major", ref: "manifest: foo()", file: "src/a.ts", problem: "missing", requiredFix: "add foo()", unit: "src/a.ts" },
+];
 
 describe("DeepSeekOrchestrator", () => {
   it("returns the model content for a reasoning stage", async () => {
@@ -20,13 +22,15 @@ describe("DeepSeekOrchestrator", () => {
     expect(await orch.reason("architect", ctx, {})).toBe("the design");
   });
 
-  it("passes when gates pass and the model says PASS", async () => {
-    const orch = new DeepSeekOrchestrator(new MockLLMClient([{ content: "PASS - looks good", toolCalls: [] }]));
-    expect((await orch.judge(ctx, gatesPass, {})).verdict).toBe("PASS");
+  it("curates the draft into the confirmed set the model returns", async () => {
+    const orch = new DeepSeekOrchestrator(new MockLLMClient([{ content: '{"findings":[]}', toolCalls: [] }]));
+    const report = await orch.review(ctx, gatesPass, draft, {});
+    expect(report.findings).toEqual([]);
   });
 
-  it("forces REWORK when a gate failed, even if the model says PASS", async () => {
-    const orch = new DeepSeekOrchestrator(new MockLLMClient([{ content: "PASS", toolCalls: [] }]));
-    expect((await orch.judge(ctx, gatesFail, {})).verdict).toBe("REWORK");
+  it("falls back to the draft findings when the curation output is unparseable", async () => {
+    const orch = new DeepSeekOrchestrator(new MockLLMClient([{ content: "not json", toolCalls: [] }]));
+    const report = await orch.review(ctx, gatesPass, draft, {});
+    expect(report.findings).toEqual(draft);
   });
 });
